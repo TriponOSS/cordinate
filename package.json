@@ -1,0 +1,31 @@
+{
+  "name": "cordinate",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "cordinate": "bin/cordinate.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "bin",
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup src/index.ts --dts --format esm --target es2022",
+    "dev": "tsx src/index.ts",
+    "deploy:dev": "tsx src/deploy.ts --dev",
+    "deploy:prod": "tsx src/deploy.ts --prod"
+  },
+  "dependencies": {
+    "discord.js": "^14.15.3",
+    "tsup": "^8.1.0",
+    "tsx": "^4.19.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4"
+  }
+}

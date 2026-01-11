@@ -1,0 +1,6 @@
+node_modules/
+dist/
+example-bot/
+.env
+PromoFetcher
+testing
