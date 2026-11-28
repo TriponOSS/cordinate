@@ -10,6 +10,8 @@ import type {
   EventDef,
   LoggerLike,
   ModalDef,
+  PrefixCommandDef,
+  SelectMenuDef,
 } from "./types.js";
 import { createLogger } from "./logger.js";
 
@@ -77,6 +79,27 @@ function validateCommand(def: CommandDef, filePath: string, logger: LoggerLike) 
   return true;
 }
 
+function validatePrefixCommand(
+  def: PrefixCommandDef,
+  filePath: string,
+  logger: LoggerLike,
+) {
+  const missing: string[] = [];
+  if (!def.name) missing.push("name");
+  if (!def.execute) missing.push("execute");
+  if (def.aliases?.some((alias) => !alias.trim())) {
+    logger.error(`Prefix command load failed: ${filePath} contains an empty alias`);
+    return false;
+  }
+  if (missing.length > 0) {
+    logger.error(
+      `Prefix command load failed: ${filePath} missing ${missing.join(", ")}`,
+    );
+    return false;
+  }
+  return true;
+}
+
 function validateEvent(def: EventDef, filePath: string, logger: LoggerLike) {
   if (!def.name || !def.execute) {
     logger.error(
@@ -107,6 +130,20 @@ function validateModal(def: ModalDef, filePath: string, logger: LoggerLike) {
   return true;
 }
 
+function validateSelectMenu(
+  def: SelectMenuDef,
+  filePath: string,
+  logger: LoggerLike,
+) {
+  if (!def.customId || !def.execute) {
+    logger.error(
+      `Select menu load failed: ${filePath} missing customId or execute`,
+    );
+    return false;
+  }
+  return true;
+}
+
 export async function loadRegistry(config: AppConfig) {
   const mode =
     config.mode ?? (process.env.NODE_ENV === "production" ? "production" : "development");
@@ -124,8 +161,14 @@ export async function loadRegistry(config: AppConfig) {
 
   for (const filePath of commandFiles) {
     const mod = await import(pathToFileURL(filePath).href);
-    const def = mod.default as CommandDef | undefined;
-    if (!def || !validateCommand(def, filePath, logger)) continue;
+    const def = mod.default as CommandDef | PrefixCommandDef | undefined;
+    if (!def) continue;
+    if (def.type === "prefix") {
+      if (!validatePrefixCommand(def, filePath, logger)) continue;
+      registry.registerPrefixCommand(def);
+      continue;
+    }
+    if (!validateCommand(def, filePath, logger)) continue;
     const route = buildRoute(filePath, commandsDir, namespace);
     registry.registerCommand({ def, route });
   }
@@ -139,7 +182,7 @@ export async function loadRegistry(config: AppConfig) {
 
   for (const filePath of componentFiles) {
     const mod = await import(pathToFileURL(filePath).href);
-    const def = mod.default as ButtonDef | ModalDef | undefined;
+    const def = mod.default as ButtonDef | ModalDef | SelectMenuDef | undefined;
     if (!def) continue;
     if (def.type === "button") {
       if (!validateButton(def, filePath, logger)) continue;
@@ -151,13 +194,20 @@ export async function loadRegistry(config: AppConfig) {
       registry.registerModal(def);
       continue;
     }
+    if (def.type === "select") {
+      if (!validateSelectMenu(def, filePath, logger)) continue;
+      registry.registerSelectMenu(def);
+      continue;
+    }
     logger.error(
       `Component load failed: ${filePath} missing type`,
     );
   }
 
   const summary: LoadSummary = {
-    commands: registry.commands.size,
+    commands:
+      registry.commands.size +
+      new Set(registry.prefixCommands.values()).size,
     events: Array.from(registry.events.values()).reduce(
       (sum, list) => sum + list.length,
       0,
@@ -166,7 +216,9 @@ export async function loadRegistry(config: AppConfig) {
       registry.buttons.size +
       registry.modals.size +
       registry.buttonPatterns.length +
-      registry.modalPatterns.length,
+      registry.modalPatterns.length +
+      registry.selectMenus.size +
+      registry.selectMenuPatterns.length,
   };
 
   return { registry, summary };

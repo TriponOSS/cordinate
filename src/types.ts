@@ -2,6 +2,9 @@ import type {
   ChatInputCommandInteraction,
   Client,
   ButtonInteraction,
+  AnySelectMenuInteraction,
+  Message,
+  MessageReplyOptions,
   ModalSubmitInteraction,
   SlashCommandBuilder,
   SlashCommandSubcommandBuilder,
@@ -18,6 +21,11 @@ export type Middleware<TContext> = (
   next: () => Promise<void>,
 ) => Promise<void>;
 
+type ContextWithServices<
+  TContext,
+  TServices extends Record<string, unknown>,
+> = Omit<TContext, "services"> & { services: TServices };
+
 export type CommandDataBuilder =
   | SlashCommandBuilder
   | SlashCommandSubcommandBuilder;
@@ -29,14 +37,43 @@ export type CommandRoute = {
   filePath: string;
 };
 
-export type CommandDef = {
+export type CommandDef<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+> = {
+  type?: "slash";
   name: string;
   description: string;
   data?: SlashCommandBuilder;
   buildData?: () => CommandDataBuilder;
-  execute: (ctx: CommandContext) => Promise<void>;
+  execute: (ctx: ContextWithServices<CommandContext, TServices>) => Promise<void>;
   cooldown?: number;
-  middleware?: Middleware<CommandContext>[];
+  middleware?: Middleware<ContextWithServices<CommandContext, TServices>>[];
+};
+
+export type PrefixCommandContext = {
+  client: Client;
+  message: Message;
+  args: string[];
+  prefix: string;
+  config: AppConfig;
+  logger: LoggerLike;
+  services: Record<string, unknown>;
+  replySafe: (options: MessageReplyOptions) => Promise<Message>;
+};
+
+export type PrefixCommandDef<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+> = {
+  type: "prefix";
+  name: string;
+  description?: string;
+  aliases?: string[];
+  execute: (
+    ctx: ContextWithServices<PrefixCommandContext, TServices>,
+  ) => Promise<void>;
+  middleware?: Middleware<
+    ContextWithServices<PrefixCommandContext, TServices>
+  >[];
 };
 
 export type EventDef = {
@@ -44,18 +81,33 @@ export type EventDef = {
   execute: (...args: unknown[]) => Promise<void> | void;
 };
 
-export type ButtonDef = {
+export type ButtonDef<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+> = {
   type: "button";
   customId: string;
-  execute: (ctx: ButtonContext) => Promise<void>;
-  middleware?: Middleware<ButtonContext>[];
+  execute: (ctx: ContextWithServices<ButtonContext, TServices>) => Promise<void>;
+  middleware?: Middleware<ContextWithServices<ButtonContext, TServices>>[];
 };
 
-export type ModalDef = {
+export type ModalDef<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+> = {
   type: "modal";
   customId: string;
-  execute: (ctx: ModalContext) => Promise<void>;
-  middleware?: Middleware<ModalContext>[];
+  execute: (ctx: ContextWithServices<ModalContext, TServices>) => Promise<void>;
+  middleware?: Middleware<ContextWithServices<ModalContext, TServices>>[];
+};
+
+export type SelectMenuDef<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+> = {
+  type: "select";
+  customId: string;
+  execute: (
+    ctx: ContextWithServices<SelectMenuContext, TServices>,
+  ) => Promise<void>;
+  middleware?: Middleware<ContextWithServices<SelectMenuContext, TServices>>[];
 };
 
 export type AppConfig = {
@@ -64,6 +116,7 @@ export type AppConfig = {
   intents: number[];
   partials?: number[];
   devGuildId?: string;
+  prefix?: string;
   rootDir: string;
   commandsDir?: string;
   eventsDir?: string;
@@ -75,11 +128,16 @@ export type AppConfig = {
   logger?: LoggerLike;
   services?: Record<string, unknown>;
   middleware?: Middleware<BaseContext>[];
+  prefixMiddleware?: Middleware<PrefixCommandContext>[];
 };
 
 export type BaseContext = {
   client: Client;
-  interaction: ChatInputCommandInteraction | ButtonInteraction | ModalSubmitInteraction;
+  interaction:
+    | ChatInputCommandInteraction
+    | ButtonInteraction
+    | AnySelectMenuInteraction
+    | ModalSubmitInteraction;
   config: AppConfig;
   logger: LoggerLike;
   services: Record<string, unknown>;
@@ -98,5 +156,10 @@ export type ButtonContext = BaseContext & {
 
 export type ModalContext = BaseContext & {
   interaction: ModalSubmitInteraction;
+  params?: string[];
+};
+
+export type SelectMenuContext = BaseContext & {
+  interaction: AnySelectMenuInteraction;
   params?: string[];
 };

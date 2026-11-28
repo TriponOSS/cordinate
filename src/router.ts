@@ -3,7 +3,9 @@ import type {
   ButtonInteraction,
   Client,
   Interaction,
+  Message,
   ModalSubmitInteraction,
+  AnySelectMenuInteraction,
 } from "discord.js";
 import type {
   AppConfig,
@@ -12,6 +14,8 @@ import type {
   CommandContext,
   LoggerLike,
   ModalContext,
+  PrefixCommandContext,
+  SelectMenuContext,
 } from "./types.js";
 import type { Registry } from "./registry.js";
 import { composeMiddleware, errorBoundary } from "./middleware.js";
@@ -31,7 +35,11 @@ function resolveCommandKey(interaction: ChatInputCommandInteraction) {
 }
 
 async function replySafe(
-  interaction: ChatInputCommandInteraction | ButtonInteraction | ModalSubmitInteraction,
+  interaction:
+    | ChatInputCommandInteraction
+    | ButtonInteraction
+    | AnySelectMenuInteraction
+    | ModalSubmitInteraction,
   options: Parameters<ChatInputCommandInteraction["reply"]>[0],
 ) {
   if (interaction.replied || interaction.deferred) {
@@ -42,7 +50,11 @@ async function replySafe(
 }
 
 async function deferSafe(
-  interaction: ChatInputCommandInteraction | ButtonInteraction | ModalSubmitInteraction,
+  interaction:
+    | ChatInputCommandInteraction
+    | ButtonInteraction
+    | AnySelectMenuInteraction
+    | ModalSubmitInteraction,
   options?: Parameters<ChatInputCommandInteraction["deferReply"]>[0],
 ) {
   if (interaction.replied || interaction.deferred) return;
@@ -69,10 +81,10 @@ function matchPattern(pattern: string, customId: string) {
   return params;
 }
 
-function matchComponent(
+function matchComponent<T extends { customId: string }>(
   customId: string,
-  exact: Map<string, { customId: string }>,
-  patterns: { pattern: string; def: { customId: string } }[],
+  exact: Map<string, T>,
+  patterns: { pattern: string; def: T }[],
 ) {
   const direct = exact.get(customId);
   if (direct) {
@@ -89,7 +101,11 @@ function matchComponent(
 
 function buildBaseContext(
   client: Client,
-  interaction: ChatInputCommandInteraction | ButtonInteraction | ModalSubmitInteraction,
+  interaction:
+    | ChatInputCommandInteraction
+    | ButtonInteraction
+    | AnySelectMenuInteraction
+    | ModalSubmitInteraction,
   config: AppConfig,
   logger: LoggerLike,
 ): BaseContext {
@@ -159,6 +175,30 @@ export function createRouter(client: Client, registry: Registry, config: AppConf
       return;
     }
 
+    if (interaction.isAnySelectMenu()) {
+      const match = matchComponent(
+        interaction.customId,
+        registry.selectMenus,
+        registry.selectMenuPatterns,
+      );
+      if (!match) return;
+      logger.info(`Select menu invoked: ${interaction.customId}`);
+      const ctx: SelectMenuContext = {
+        ...buildBaseContext(client, interaction, config, logger),
+        interaction,
+        params: match.params,
+      };
+      const def = match.def;
+      const middleware = [
+        errorBoundary(logger),
+        ...(config.middleware ?? []),
+        ...(def.middleware ?? []),
+      ];
+      const run = composeMiddleware(middleware, def.execute);
+      await run(ctx);
+      return;
+    }
+
     if (interaction.isModalSubmit()) {
       const match = matchComponent(
         interaction.customId,
@@ -180,6 +220,56 @@ export function createRouter(client: Client, registry: Registry, config: AppConf
       ];
       const run = composeMiddleware(middleware, def.execute);
       await run(ctx);
+    }
+  };
+}
+
+export function createPrefixRouter(
+  client: Client,
+  registry: Registry,
+  config: AppConfig,
+) {
+  const mode =
+    config.mode ?? (process.env.NODE_ENV === "production" ? "production" : "development");
+  const logger = config.logger ?? createLogger(mode);
+  const prefix = config.prefix;
+
+  return async (message: Message) => {
+    if (!prefix || message.author.bot || !message.content.startsWith(prefix)) return;
+
+    const input = message.content.slice(prefix.length).trim();
+    if (!input) return;
+    const [name, ...args] = input.split(/\s+/);
+    if (!name) return;
+
+    const def = registry.prefixCommands.get(name.toLowerCase());
+    if (!def) return;
+
+    logger.info(`Prefix command invoked: ${name.toLowerCase()}`);
+    const ctx: PrefixCommandContext = {
+      client,
+      message,
+      args,
+      prefix,
+      config,
+      logger,
+      services: config.services ?? {},
+      replySafe: (options) => message.reply(options),
+    };
+    const middleware = [
+      ...(config.prefixMiddleware ?? []),
+      ...(def.middleware ?? []),
+    ];
+
+    try {
+      await composeMiddleware(middleware, def.execute)(ctx);
+    } catch (error) {
+      logger.error(
+        `Prefix command failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      await ctx.replySafe({ content: "Something went wrong." });
     }
   };
 }

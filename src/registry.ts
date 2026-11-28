@@ -4,6 +4,8 @@ import type {
   CommandRoute,
   EventDef,
   ModalDef,
+  PrefixCommandDef,
+  SelectMenuDef,
 } from "./types.js";
 
 export type CommandEntry = {
@@ -18,14 +20,24 @@ export type ComponentPattern<T> = {
 
 export class Registry {
   commands = new Map<string, CommandEntry>();
+  prefixCommands = new Map<string, PrefixCommandDef>();
   events = new Map<string, EventDef[]>();
   buttons = new Map<string, ButtonDef>();
   buttonPatterns: ComponentPattern<ButtonDef>[] = [];
   modals = new Map<string, ModalDef>();
   modalPatterns: ComponentPattern<ModalDef>[] = [];
+  selectMenus = new Map<string, SelectMenuDef>();
+  selectMenuPatterns: ComponentPattern<SelectMenuDef>[] = [];
 
   registerCommand(entry: CommandEntry) {
     this.commands.set(entry.route.key, entry);
+  }
+
+  registerPrefixCommand(def: PrefixCommandDef) {
+    this.prefixCommands.set(def.name.toLowerCase(), def);
+    for (const alias of def.aliases ?? []) {
+      this.prefixCommands.set(alias.toLowerCase(), def);
+    }
   }
 
   registerEvent(event: EventDef) {
@@ -48,5 +60,13 @@ export class Registry {
       return;
     }
     this.modals.set(def.customId, def);
+  }
+
+  registerSelectMenu(def: SelectMenuDef) {
+    if (def.customId.includes("*")) {
+      this.selectMenuPatterns.push({ pattern: def.customId, def });
+      return;
+    }
+    this.selectMenus.set(def.customId, def);
   }
 }

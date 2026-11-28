@@ -1,11 +1,27 @@
 import { Client, SlashCommandBuilder } from "discord.js";
 import { loadRegistry } from "./loader.js";
-import { createRouter } from "./router.js";
+import { createPrefixRouter, createRouter } from "./router.js";
 import { buildCommandData, coerceSubcommand, makeGroupDescription } from "./utils.js";
-import type { AppConfig, ButtonDef, CommandDef, EventDef, ModalDef } from "./types.js";
+import type {
+  AppConfig,
+  ButtonDef,
+  CommandDef,
+  EventDef,
+  ModalDef,
+  PrefixCommandDef,
+  SelectMenuDef,
+} from "./types.js";
 import { createLogger, logStartup } from "./logger.js";
 
-export function defineCommand(def: CommandDef) {
+export function defineCommand<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+>(def: CommandDef<TServices>) {
+  return def;
+}
+
+export function definePrefixCommand<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+>(def: PrefixCommandDef<TServices>) {
   return def;
 }
 
@@ -13,11 +29,21 @@ export function defineEvent(def: EventDef) {
   return def;
 }
 
-export function defineButton(def: ButtonDef) {
+export function defineButton<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+>(def: ButtonDef<TServices>) {
   return def;
 }
 
-export function defineModal(def: ModalDef) {
+export function defineModal<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+>(def: ModalDef<TServices>) {
+  return def;
+}
+
+export function defineSelectMenu<
+  TServices extends Record<string, unknown> = Record<string, unknown>,
+>(def: SelectMenuDef<TServices>) {
   return def;
 }
 
@@ -46,6 +72,9 @@ export async function createCordinateApp(config: AppConfig) {
   }
 
   client.on("interactionCreate", createRouter(client, registry, runtimeConfig));
+  if (runtimeConfig.prefix) {
+    client.on("messageCreate", createPrefixRouter(client, registry, runtimeConfig));
+  }
 
   logger.info(
     `Loaded ${summary.commands} commands, ${summary.events} events, ${summary.components} components.`,
@@ -93,3 +122,20 @@ export async function buildCommandPayloads(config: AppConfig) {
 export { loadRegistry };
 export { composeMiddleware, errorBoundary } from "./middleware.js";
 export { createLogger } from "./logger.js";
+export type {
+  AppConfig,
+  BaseContext,
+  ButtonContext,
+  ButtonDef,
+  CommandContext,
+  CommandDef,
+  EventDef,
+  LoggerLike,
+  Middleware,
+  ModalContext,
+  ModalDef,
+  PrefixCommandContext,
+  PrefixCommandDef,
+  SelectMenuContext,
+  SelectMenuDef,
+} from "./types.js";
