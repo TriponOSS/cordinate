@@ -105,7 +105,7 @@ async function initProject() {
     projectName = await promptText(rl, "Project name", "cordinate-bot");
     useComponents = await promptConfirm(
       rl,
-      "Include components (buttons/modals)",
+      "Include components (buttons/modals/select menus)",
       true,
     );
     installDeps = await promptConfirm(rl, "Install dependencies now", true);
@@ -136,6 +136,9 @@ async function initProject() {
       recursive: true,
     });
     fs.mkdirSync(path.join(targetDir, "src", "components", "modals"), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(targetDir, "src", "components", "select-menus"), {
       recursive: true,
     });
   }
@@ -290,6 +293,25 @@ export default defineModal({
     const value = interaction.fields.getTextInputValue("code");
     await replySafe({
       content: \`Thanks! You entered: \${value}\`,
+      flags: MessageFlags.Ephemeral,
+    });
+  },
+});
+`,
+    );
+
+    writeFile(
+      path.join(targetDir, "src", "components", "select-menus", "color.ts"),
+      `import { MessageFlags } from "discord.js";
+import { defineSelectMenu } from "cordinate";
+
+export default defineSelectMenu({
+  type: "select",
+  customId: "color",
+  async execute({ interaction, replySafe }) {
+    const [color] = interaction.values;
+    await replySafe({
+      content: \`You selected \${color}.\`,
       flags: MessageFlags.Ephemeral,
     });
   },
